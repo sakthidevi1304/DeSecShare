@@ -1,0 +1,10 @@
+/* This custom style is to make the "Choose File" button
+match the dark theme, as it's hard to style directly.
+We make the real button invisible but clickable,
+and style the <label> that is on top of it.
+*/
+
+/* Hide the default file input button */
+input[type="file"] {
+    display: none;
+}

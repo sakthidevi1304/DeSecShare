@@ -1,0 +1,3 @@
+cd C:\Users\CITHAN\OneDrive\Desktop\MyProject\MyProject
+
+python app.py
