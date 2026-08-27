@@ -1,3 +1,3 @@
-cd C:\Users\CITHAN\OneDrive\Desktop\MyProject\MyProject
+cd to the project file 
 
 python app.py
