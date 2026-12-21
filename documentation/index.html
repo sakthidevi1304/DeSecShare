@@ -1,0 +1,155 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Technical project dossier for DeSecShare, a Flask file encryption and simulated distributed storage proof of concept.">
+  <title>DeSecShare | Project Dossier</title>
+  <style>
+    :root { color-scheme: light; --ink:#243347; --muted:#657387; --navy:#173b5c; --blue:#286b9b; --green:#32816a; --line:#dce5eb; --paper:#fff; --wash:#eef3f5; }
+    * { box-sizing:border-box; }
+    html { background:var(--wash); scroll-behavior:smooth; }
+    body { margin:0; color:var(--ink); font:15.5px/1.7 "Segoe UI",Arial,sans-serif; }
+    .sheet { width:min(100% - 36px,1080px); margin:34px auto; background:var(--paper); border:1px solid var(--line); box-shadow:0 16px 50px rgb(27 49 70 / 9%); }
+    .masthead { padding:54px 72px 42px; color:white; background:linear-gradient(115deg,#173b5c,#23668a 70%,#32816a); }
+    .overline { margin:0 0 12px; color:#d5eee5; font-size:.75rem; font-weight:700; letter-spacing:.16em; text-transform:uppercase; }
+    h1,h2,h3 { color:var(--navy); line-height:1.25; }
+    h1 { margin:0; color:white; font-size:clamp(2.4rem,6vw,4rem); letter-spacing:-.045em; }
+    .deck { max-width:690px; margin:14px 0 0; color:#e2edf4; font-size:1.12rem; }
+    .mast-meta { display:flex; flex-wrap:wrap; gap:10px 26px; margin-top:28px; color:#e2edf4; font-size:.9rem; }
+    .mast-meta strong { color:white; }
+    .layout { display:grid; grid-template-columns:210px minmax(0,1fr); gap:46px; padding:42px 72px 58px; }
+    nav { align-self:start; position:sticky; top:20px; padding:18px 16px; border:1px solid var(--line); background:#f7fafb; }
+    nav h2 { margin:0 0 10px; border:0; font-size:.78rem; letter-spacing:.09em; text-transform:uppercase; }
+    nav a { display:block; padding:5px 0; color:#516276; font-size:.86rem; text-decoration:none; }
+    nav a:hover { color:var(--blue); }
+    main { min-width:0; }
+    section { margin:0 0 42px; scroll-margin-top:20px; }
+    h2 { margin:0 0 15px; padding-bottom:9px; border-bottom:1px solid var(--line); font-size:1.5rem; }
+    h3 { margin:22px 0 8px; font-size:1.08rem; }
+    p { margin:9px 0; }
+    a { color:var(--blue); text-underline-offset:3px; overflow-wrap:anywhere; }
+    ul,ol { margin:10px 0; padding-left:23px; }
+    li+li { margin-top:5px; }
+    .lead { color:#42556b; font-size:1.06rem; }
+    .callout { margin:18px 0; padding:15px 18px; border-left:4px solid var(--green); background:#f0f7f4; }
+    .callout strong { color:#23664f; }
+    .table-scroll { overflow-x:auto; }
+    table { width:100%; margin:15px 0; border-collapse:collapse; font-size:.92rem; }
+    th,td { padding:10px 12px; border:1px solid var(--line); text-align:left; vertical-align:top; }
+    th { background:#edf4f7; color:var(--navy); }
+    code { padding:2px 5px; border-radius:3px; background:#edf2f5; font: .9em Consolas,monospace; overflow-wrap:anywhere; }
+    pre { overflow:auto; margin:12px 0; padding:16px 18px; border:1px solid var(--line); background:#f6f8fa; color:#25394e; font: .87rem/1.6 Consolas,monospace; }
+    pre code { padding:0; background:none; }
+    .flow { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:10px; margin:18px 0; counter-reset:step; }
+    .flow div { position:relative; min-height:110px; padding:35px 12px 12px; border:1px solid var(--line); background:#f8fafb; font-size:.88rem; }
+    .flow div:before { counter-increment:step; content:"0" counter(step); position:absolute; top:8px; left:12px; color:var(--green); font-weight:700; }
+    .flow div:not(:last-child):after { content:"›"; position:absolute; z-index:1; top:35px; right:-9px; color:var(--green); font-size:1.4rem; font-weight:700; }
+    .diagram { padding:18px; border:1px solid var(--line); background:#f8fafb; }
+    .diagram-row { display:flex; flex-wrap:wrap; align-items:center; justify-content:center; gap:9px; text-align:center; }
+    .node { padding:10px 13px; border:1px solid #c8d9e3; background:white; color:var(--navy); font-size:.88rem; }
+    .node.accent { border-color:#b5d7c9; background:#f0f7f4; }
+    .arrow { color:var(--green); font-weight:700; }
+    figure { margin:16px 0 0; padding:12px; border:1px solid var(--line); background:#f8fafb; }
+    figure img { display:block; width:100%; max-width:100%; height:auto; object-fit:contain; }
+    figcaption { padding:10px 4px 2px; color:var(--muted); font-size:.88rem; }
+    .small { color:var(--muted); font-size:.9rem; }
+    footer { padding:19px 72px; border-top:1px solid var(--line); color:var(--muted); font-size:.86rem; }
+    @media(max-width:800px) { .masthead { padding:40px 32px 32px; } .layout { grid-template-columns:1fr; gap:24px; padding:30px 32px 42px; } nav { position:static; } nav div { columns:2; } footer { padding:18px 32px; } }
+    @media(max-width:520px) { .sheet { width:100%; margin:0; border:0; box-shadow:none; } .masthead { padding:34px 22px 28px; } .layout { padding:24px 22px 36px; } footer { padding:16px 22px; } .flow { grid-template-columns:1fr 1fr; } .flow div:nth-child(2):after { display:none; } }
+    @media print { @page { size:A4; margin:15mm; } html,body { background:white; } .sheet { width:100%; margin:0; border:0; box-shadow:none; } .masthead { padding:24px 0; color:var(--ink); background:white; border-bottom:3px solid var(--green); } h1,.deck,.mast-meta,.mast-meta strong { color:var(--navy); } .overline { color:var(--green); } .layout { display:block; padding:24px 0; } nav { display:none; } section { margin-bottom:26px; break-inside:avoid; } a { color:inherit; text-decoration:none; } footer { padding:14px 0; } figure,table,pre,.diagram { break-inside:avoid; } }
+  </style>
+</head>
+<body>
+  <article class="sheet">
+    <header class="masthead">
+      <p class="overline">Software Project · Technical Documentation</p>
+      <h1>DeSecShare</h1>
+      <p class="deck">A file-sharing proof of concept combining authenticated encryption with chunk distribution across three simulated storage nodes.</p>
+      <div class="mast-meta"><span><strong>Application:</strong> Flask web app</span><span><strong>Cryptography:</strong> AES-256-GCM</span><span><strong>Live demo:</strong> <a href="https://desecshare.onrender.com" style="color:white">desecshare.onrender.com</a></span></div>
+    </header>
+    <div class="layout">
+      <nav aria-label="Document contents"><h2>Contents</h2><div>
+        <a href="#summary">Executive Summary</a><a href="#objectives">Project Goals</a><a href="#architecture">Architecture</a><a href="#lifecycle">File Lifecycle</a><a href="#cryptography">Encryption Design</a><a href="#interfaces">Application Routes</a><a href="#operation">Using the App</a><a href="#setup">Local Setup</a><a href="#security">Security and Scope</a><a href="#output">Screenshots and Final Output</a>
+      </div></nav>
+      <main>
+        <section id="summary"><h2>Executive Summary</h2>
+          <p class="lead">DeSecShare demonstrates how a web application can encrypt uploaded files, distribute the resulting encrypted package into chunks, and restore the original file when a valid key is supplied.</p>
+          <p>The project uses Flask for its HTTP interface and local folders as simulated storage nodes. Each upload receives a fresh random key. AES-GCM authenticates the encrypted contents so that an incorrect key or modified package fails verification during restoration.</p>
+          <div class="callout"><strong>Project scope:</strong> This is an educational proof of concept. The three nodes are directories on the same host; they are not independent machines or a production distributed-storage network.</div>
+        </section>
+        <section id="objectives"><h2>Project Goals and Capabilities</h2>
+          <ul><li>Protect uploaded file contents with authenticated encryption.</li><li>Demonstrate splitting and reassembling encrypted data through three node directories.</li><li>Support file downloads and limited text previews after successful decryption.</li><li>Keep the generated key under user control and require it for future access.</li><li>Provide basic input validation, upload-size enforcement, and a local-only node listing.</li></ul>
+        </section>
+        <section id="architecture"><h2>Architecture</h2>
+          <p>The browser communicates with a Flask application. The application creates the encryption key, encrypts and chunks file data, and writes indexed chunks to folders named <code>node_1</code>, <code>node_2</code>, and <code>node_3</code>. Restore operations read the chunks in index order before authenticating and decrypting the complete package.</p>
+          <div class="diagram" role="img" aria-label="Browser communicates with Flask application, which distributes encrypted chunks among three simulated node folders">
+            <div class="diagram-row"><span class="node">Browser<br>upload / access</span><span class="arrow">→</span><span class="node">Flask app<br>validate · encrypt · restore</span></div>
+            <p class="small" style="text-align:center;margin:8px">Encrypted package split into indexed chunks</p>
+            <div class="diagram-row"><span class="node accent">Simulated node 1<br><code>chunk0</code></span><span class="node accent">Simulated node 2<br><code>chunk1</code></span><span class="node accent">Simulated node 3<br><code>chunk2</code></span></div>
+          </div>
+          <div class="table-scroll"><table><thead><tr><th>Component</th><th>Responsibility</th><th>Implementation detail</th></tr></thead><tbody>
+            <tr><td>Web layer</td><td>Accept requests and return files or JSON responses</td><td>Flask routes in <code>app.py</code></td></tr>
+            <tr><td>Filename handling</td><td>Normalize uploads and reject unsafe request names</td><td>Werkzeug <code>secure_filename</code></td></tr>
+            <tr><td>Crypto layer</td><td>Encrypt and authenticate file data</td><td>PyCryptodome AES in GCM mode</td></tr>
+            <tr><td>Node storage</td><td>Persist indexed chunks on disk</td><td><code>simulated_nodes/node_1</code> to <code>node_3</code></td></tr>
+            <tr><td>Configuration</td><td>Set maximum request size and listening port</td><td><code>DESECSHARE_MAX_UPLOAD_MB</code>, <code>PORT</code></td></tr>
+          </tbody></table></div>
+        </section>
+        <section id="lifecycle"><h2>File Lifecycle</h2>
+          <h3>Upload and distribution</h3>
+          <div class="flow"><div>Browser submits a file as multipart form data.</div><div>Server sanitizes its filename and reads the file bytes.</div><div>Server creates a fresh key and encrypts with AES-GCM.</div><div>Nonce, tag, and ciphertext are chunked and written to node folders.</div></div>
+          <p>The upload response includes a status message, sanitized filename, and base64-encoded key. The key is needed for subsequent preview or download, so it must be saved by the user.</p>
+          <h3>Reconstruction and access</h3>
+          <div class="flow"><div>Client submits filename and key to an access route.</div><div>Server validates the filename and key format.</div><div>Indexed chunks are read and concatenated in order.</div><div>GCM verifies authenticity; valid plaintext is returned.</div></div>
+          <p>Missing chunks, malformed or invalid keys, and authentication failures result in an access error. The preview route decodes UTF-8 text and returns at most the first 2,000 characters. Binary or non-UTF-8 content receives a not-previewable message; downloads return the decrypted file as an attachment.</p>
+        </section>
+        <section id="cryptography"><h2>Encryption and Storage Design</h2>
+          <div class="table-scroll"><table><thead><tr><th>Item</th><th>Project behavior</th></tr></thead><tbody>
+            <tr><td>Key generation</td><td>32 random bytes from the operating system cryptographic random source, encoded as base64 for the response.</td></tr>
+            <tr><td>Encryption mode</td><td>AES-GCM with a newly created cipher and nonce for each upload.</td></tr>
+            <tr><td>Stored byte layout</td><td>16-byte nonce, followed by the 16-byte authentication tag, followed by ciphertext.</td></tr>
+            <tr><td>Chunking</td><td>Package divided into near-equal contiguous chunks; chunk index determines the node and reconstruction order.</td></tr>
+            <tr><td>Integrity check</td><td>GCM tag verification occurs on decrypt; modified data or a wrong key is rejected.</td></tr>
+            <tr><td>Replacement behavior</td><td>Before writing a new upload with the same sanitized filename, known prior chunk indexes for that filename are removed from the three node folders.</td></tr>
+          </tbody></table></div>
+          <p class="small">Chunking provides a distribution demonstration. The current implementation does not use erasure coding, replication, independent node services, or recovery when a chunk is unavailable.</p>
+        </section>
+        <section id="interfaces"><h2>Application Routes</h2>
+          <div class="table-scroll"><table><thead><tr><th>Method and path</th><th>Purpose</th><th>Input / result</th></tr></thead><tbody>
+            <tr><td><code>GET /</code></td><td>Serve the main web interface</td><td>Renders the Flask template.</td></tr>
+            <tr><td><code>POST /upload</code></td><td>Encrypt and distribute an uploaded file</td><td>Multipart <code>file</code>; responds with message, filename, and key.</td></tr>
+            <tr><td><code>POST /download</code></td><td>Restore a file as an attachment</td><td>JSON filename and key; returns file bytes when valid.</td></tr>
+            <tr><td><code>POST /preview</code></td><td>Return a short text preview</td><td>JSON filename and key; returns content up to 2,000 characters.</td></tr>
+            <tr><td><code>GET /admin/files</code></td><td>List stored chunks by simulated node</td><td>Local loopback requests only; remote requests receive HTTP 403.</td></tr>
+          </tbody></table></div>
+          <p>Uploads over the configured limit return HTTP 413. Invalid request fields return HTTP 400; missing chunks or decryption failures return an access error.</p>
+        </section>
+        <section id="operation"><h2>Using the Application</h2>
+          <ol><li>Open the deployed app or start the local app.</li><li>Choose a file and select <strong>Distribute &amp; Encrypt File</strong>.</li><li>Copy and store the generated key somewhere safe.</li><li>Use the filename and key in the access form to preview text or download the original file.</li></ol>
+          <p><strong>Live application:</strong> <a href="https://desecshare.onrender.com">https://desecshare.onrender.com</a></p>
+        </section>
+        <section id="setup"><h2>Local Setup</h2>
+          <p>Python 3.10 or newer is required. From the repository root, create a virtual environment and install the pinned project dependencies:</p>
+          <pre><code>py -m venv .venv
+.\.venv\Scripts\Activate.ps1
+python -m pip install -r requirements.txt
+python app.py</code></pre>
+          <p>Then open <a href="http://127.0.0.1:5000">http://127.0.0.1:5000</a>. The app binds to loopback by default. Set <code>PORT</code> to change the port. The default upload limit is 50 MB; set <code>DESECSHARE_MAX_UPLOAD_MB</code> to change it.</p>
+        </section>
+        <section id="security"><h2>Security, Limitations, and Future Scope</h2>
+          <h3>Security properties</h3><p>AES-GCM encrypts file bytes and verifies their authenticity during restore. Filenames are sanitized on upload and validated on access. The admin file listing is restricted to loopback clients, and Flask enforces a configurable maximum request size.</p>
+          <h3>Operational limitations</h3><p>The server handles plaintext while receiving and restoring files. Storage is local to the server, chunks have no redundancy, and the generated key is returned to the browser response rather than managed by a separate key service. Losing the key prevents access. The current app does not provide user accounts, per-file authorization, key recovery, or multi-host node coordination.</p>
+          <h3>Possible next steps</h3><p>Further work could introduce authenticated users, independent storage services, redundancy and recovery policies, key lifecycle controls, operational monitoring, and deployment hardening appropriate to a production threat model.</p>
+          <div class="callout"><strong>Use guidance:</strong> Treat DeSecShare as a learning demonstration. Do not upload sensitive or irreplaceable material to this proof of concept.</div>
+        </section>
+        <section id="output"><h2>Screenshots and Final Output</h2>
+          <p>The project output is shown below.</p>
+          <figure><img src="image.png" alt="DeSecShare project final output screenshot" loading="lazy"><figcaption>DeSecShare — final project output</figcaption></figure>
+        </section>
+      </main>
+    </div>
+    <footer>DeSecShare · Project documentation · Flask, AES-GCM, and simulated node storage</footer>
+  </article>
+</body>
+</html>
