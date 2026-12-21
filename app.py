@@ -1,207 +1,161 @@
-import os
-import math
+"""DeSecShare demo: authenticated encryption split across local simulated nodes."""
+
 import base64
-from flask import Flask, request, render_template, jsonify, send_from_directory
+import math
+import os
+from pathlib import Path
+from io import BytesIO
+
+from flask import Flask, jsonify, render_template, request, send_file
+from werkzeug.utils import secure_filename
 from Cryptodome.Cipher import AES
-from Cryptodome.Util.Padding import pad, unpad
 from Cryptodome.Random import get_random_bytes
 
-app = Flask(__name__)
 
-
-NODE_DIRECTORIES = [
-    'simulated_nodes/node_1', 
-    'simulated_nodes/node_2', 
-    'simulated_nodes/node_3'
-]
-DOWNLOAD_DIR = 'downloads'
+BASE_DIR = Path(__file__).resolve().parent
+NODE_DIRECTORIES = [BASE_DIR / "simulated_nodes" / f"node_{i}" for i in range(1, 4)]
 NUM_NODES = len(NODE_DIRECTORIES)
+MAX_UPLOAD_MB = int(os.environ.get("DESECSHARE_MAX_UPLOAD_MB", "50"))
 
+app = Flask(__name__)
+app.config["MAX_CONTENT_LENGTH"] = MAX_UPLOAD_MB * 1024 * 1024
+
+
+def _chunk_path(node_dir, filename, index):
+    """Build a chunk path only from a sanitized basename and numeric index."""
+    return node_dir / f"{filename}.chunk{index}"
 
 
 def encrypt_and_split(file_data, filename, file_key):
-    """Encrypts data with AES, then splits it into chunks."""
-    
-    
-    try:
-        
-        key_bytes = base64.b64decode(file_key.encode('utf-8'))[:16] 
-    except Exception as e:
-        print(f"Key error: {e}. Using a fallback.")
-        key_bytes = b'default_key_1234' 
-    
-    iv = b'ThisIsAStaticIVV' 
-    
-    
-    cipher = AES.new(key_bytes, AES.MODE_CBC, iv)
-    padded_data = pad(file_data, AES.block_size)
-    encrypted_data = iv + cipher.encrypt(padded_data) 
-    
-    
+    """Encrypt with AES-256-GCM and distribute the authenticated package."""
+    key = base64.b64decode(file_key, validate=True)
+    if len(key) != 32:
+        raise ValueError("Invalid file key")
+
+    cipher = AES.new(key, AES.MODE_GCM)
+    ciphertext, tag = cipher.encrypt_and_digest(file_data)
+    encrypted_data = cipher.nonce + tag + ciphertext
     chunk_size = math.ceil(len(encrypted_data) / NUM_NODES)
-    chunks = []
-    for i in range(0, len(encrypted_data), chunk_size):
-        chunks.append(encrypted_data[i:i + chunk_size])
-        
-    
+    chunks = [encrypted_data[i:i + chunk_size] for i in range(0, len(encrypted_data), chunk_size)]
+
+    # Remove only this upload's previous chunks from the known node directories.
     for node_dir in NODE_DIRECTORIES:
-        for i in range(NUM_NODES * 2): 
-            chunk_filename = f"{filename}.chunk{i}"
-            chunk_path = os.path.join(node_dir, chunk_filename)
-            if os.path.exists(chunk_path):
-                os.remove(chunk_path)
-                
-    for i, chunk in enumerate(chunks):
-        node_dir = NODE_DIRECTORIES[i % NUM_NODES]
-        chunk_filename = f"{filename}.chunk{i}"
-        os.makedirs(node_dir, exist_ok=True)
-        with open(os.path.join(node_dir, chunk_filename), 'wb') as f:
-            f.write(chunk)
-            
-    print(f"Encrypted and split '{filename}' into {len(chunks)} chunks.")
+        for index in range(NUM_NODES):
+            path = _chunk_path(node_dir, filename, index)
+            if path.exists():
+                path.unlink()
+
+    for index, chunk in enumerate(chunks):
+        node_dir = NODE_DIRECTORIES[index % NUM_NODES]
+        node_dir.mkdir(parents=True, exist_ok=True)
+        _chunk_path(node_dir, filename, index).write_bytes(chunk)
+
 
 def reassemble_and_decrypt(filename, file_key):
-    """Finds chunks, reassembles them, and decrypts the data."""
-    
-    
-    reassembled_data = b''
-    chunk_index = 0
-    while True:
-        chunk_found = False
-        for node_dir in NODE_DIRECTORIES:
-            chunk_filename = f"{filename}.chunk{chunk_index}"
-            chunk_path = os.path.join(node_dir, chunk_filename)
-            
-            if os.path.exists(chunk_path):
-                with open(chunk_path, 'rb') as f:
-                    reassembled_data += f.read()
-                chunk_index += 1
-                chunk_found = True
-                break 
-        
-        if not chunk_found:
-            if chunk_index == 0: return None 
-            break 
-
-    if not reassembled_data:
-        return None
-
-    
+    """Read the indexed chunks and reject invalid keys or modified ciphertext."""
     try:
-        
-        key_bytes = base64.b64decode(file_key.encode('utf-8'))[:16]
-        
-        
-        iv = reassembled_data[:16]
-        encrypted_data = reassembled_data[16:]
-        
-        cipher = AES.new(key_bytes, AES.MODE_CBC, iv)
-        decrypted_padded_data = cipher.decrypt(encrypted_data)
-        decrypted_data = unpad(decrypted_padded_data, AES.block_size)
-    except (ValueError, KeyError) as e:
-        print(f"Error during decryption: {e}. Possibly wrong key or corrupted data.")
+        key = base64.b64decode(file_key, validate=True)
+        if len(key) != 32:
+            return None
+
+        chunks = []
+        for index in range(NUM_NODES):
+            path = _chunk_path(NODE_DIRECTORIES[index % NUM_NODES], filename, index)
+            if not path.is_file():
+                return None
+            chunks.append(path.read_bytes())
+        encrypted_data = b"".join(chunks)
+        nonce, tag, ciphertext = encrypted_data[:16], encrypted_data[16:32], encrypted_data[32:]
+        cipher = AES.new(key, AES.MODE_GCM, nonce=nonce)
+        return cipher.decrypt_and_verify(ciphertext, tag)
+    except (ValueError, OSError, TypeError):
         return None
 
-    
-    os.makedirs(DOWNLOAD_DIR, exist_ok=True)
-    output_path = os.path.join(DOWNLOAD_DIR, filename)
-    with open(output_path, 'wb') as f:
-        f.write(decrypted_data)
-        
-    print(f"Reassembled and decrypted '{filename}' successfully.")
-    return output_path
 
-# --- Web Routes ---
+def _request_filename(value):
+    """Return a safe basename, rejecting empty or transformed path values."""
+    if not isinstance(value, str) or not value:
+        return None
+    safe_name = secure_filename(value)
+    if not safe_name or safe_name != value or value in {".", ".."}:
+        return None
+    return safe_name
 
-@app.route('/')
+
+@app.route("/")
 def index():
-    """Serves the main HTML page."""
-    return render_template('index.html')
+    return render_template("index.html")
 
-@app.route('/upload', methods=['POST'])
+
+@app.route("/upload", methods=["POST"])
 def upload_file():
-    """Handles file upload, encryption, and splitting."""
-    if 'file' not in request.files:
-        return jsonify({'error': 'No file part'}), 400
-    file = request.files['file']
-    if file.filename == '':
-        return jsonify({'error': 'No selected file'}), 400
-        
-    if file:
-        file_data = file.read()
-        filename = file.filename
-        
-        
-        file_key = base64.b64encode(filename.encode('utf-8') + b"some_secret_salt").decode('utf-8')
-        
-        encrypt_and_split(file_data, filename, file_key)
-        
-        
-        return jsonify({
-            'message': f'File "{filename}" encrypted and distributed successfully!',
-            'filename': filename,
-            'key': file_key
-        }), 200
+    if "file" not in request.files:
+        return jsonify({"error": "No file part"}), 400
+    uploaded_file = request.files["file"]
+    filename = secure_filename(uploaded_file.filename or "")
+    if not filename:
+        return jsonify({"error": "Please select a file with a valid filename"}), 400
 
-@app.route('/download', methods=['POST'])
+    file_data = uploaded_file.read()
+    file_key = base64.b64encode(get_random_bytes(32)).decode("ascii")
+    encrypt_and_split(file_data, filename, file_key)
+    return jsonify({
+        "message": f'File "{filename}" encrypted and distributed successfully!',
+        "filename": filename,
+        "key": file_key,
+    }), 200
+
+
+@app.route("/download", methods=["POST"])
 def download_file():
-    """Handles file reassembly and decryption."""
-    data = request.get_json()
-    filename = data.get('filename')
-    file_key = data.get('key') 
-    
-    if not filename or not file_key:
-        return jsonify({'error': 'Filename and Key are required'}), 400
-        
-    download_path = reassemble_and_decrypt(filename, file_key) 
-    
-    if download_path:
-        return send_from_directory(DOWNLOAD_DIR, filename, as_attachment=True)
-    else:
-        return jsonify({'error': f'Invalid key or file chunks missing.'}), 404
+    data = request.get_json(silent=True) or {}
+    filename = _request_filename(data.get("filename"))
+    file_key = data.get("key")
+    if not filename or not isinstance(file_key, str) or not file_key:
+        return jsonify({"error": "A valid filename and key are required"}), 400
 
-@app.route('/preview', methods=['POST'])
+    file_data = reassemble_and_decrypt(filename, file_key)
+    if file_data is None:
+        return jsonify({"error": "Invalid key or file chunks missing"}), 404
+    return send_file(BytesIO(file_data), as_attachment=True, download_name=filename)
+
+
+@app.route("/preview", methods=["POST"])
 def preview_file():
-    """Handles file reassembly, decryption, and returns text content."""
-    data = request.get_json()
-    filename = data.get('filename')
-    file_key = data.get('key') 
+    data = request.get_json(silent=True) or {}
+    filename = _request_filename(data.get("filename"))
+    file_key = data.get("key")
+    if not filename or not isinstance(file_key, str) or not file_key:
+        return jsonify({"error": "A valid filename and key are required"}), 400
 
-    if not filename or not file_key:
-        return jsonify({'error': 'Filename and Key are required'}), 400
-        
-    download_path = reassemble_and_decrypt(filename, file_key) 
-    
-    if download_path:
-        try:
-            
-            with open(download_path, 'r', encoding='utf-8') as f:
-                content = f.read(2000) 
-            return jsonify({'content': content}), 200
-        except UnicodeDecodeError:
-            return jsonify({'content': '[Cannot preview this file type. It is not a text file.]'}), 200
-        except Exception as e:
-            return jsonify({'error': f'Error reading file: {e}'}), 500
-    else:
-        return jsonify({'error': 'Invalid key or file chunks missing.'}), 404
+    file_data = reassemble_and_decrypt(filename, file_key)
+    if file_data is None:
+        return jsonify({"error": "Invalid key or file chunks missing"}), 404
+    try:
+        content = file_data.decode("utf-8")[:2000]
+    except UnicodeDecodeError:
+        content = "[Cannot preview this file type. It is not a text file.]"
+    return jsonify({"content": content}), 200
 
-@app.route('/admin/files', methods=['GET'])
+
+@app.route("/admin/files", methods=["GET"])
 def get_admin_files():
-    """Simulates an admin view of all file chunks on the nodes."""
+    # The demo admin listing is local-only; do not expose file names remotely.
+    if request.remote_addr not in {"127.0.0.1", "::1"}:
+        return jsonify({"error": "Admin listing is only available locally"}), 403
     all_files = []
     for node_dir in NODE_DIRECTORIES:
-        node_name = node_dir.split('/')[-1]
-        node_files = []
-        if os.path.exists(node_dir):
-            
-            node_files = [f for f in os.listdir(node_dir) if '.chunk' in f]
-        all_files.append({'name': node_name, 'files': node_files})
-    
-    return jsonify({'files': all_files}), 200
+        node_files = sorted(path.name for path in node_dir.glob("*.chunk*")) if node_dir.exists() else []
+        all_files.append({"name": node_dir.name, "files": node_files})
+    return jsonify({"files": all_files}), 200
 
-if __name__ == '__main__':
-    
+
+@app.errorhandler(413)
+def upload_too_large(_error):
+    return jsonify({"error": f"File is too large. The limit is {MAX_UPLOAD_MB} MB."}), 413
+
+
+if __name__ == "__main__":
     for node_dir in NODE_DIRECTORIES:
-        os.makedirs(node_dir, exist_ok=True)
-    os.makedirs(DOWNLOAD_DIR, exist_ok=True)
-    app.run(debug=True)
+        node_dir.mkdir(parents=True, exist_ok=True)
+    app.run(host="127.0.0.1", port=int(os.environ.get("PORT", "5000")), debug=False)
