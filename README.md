@@ -2,6 +2,8 @@
 
 **Live app:** [desecshare.onrender.com](https://desecshare.onrender.com)
 
+**Project documentation:** [sakthidevi1304.github.io/DeSecShare](https://sakthidevi1304.github.io/DeSecShare/)
+
 DeSecShare is a secure file-sharing application that encrypts uploaded files using AES-256-GCM, splits the encrypted data into three parts, and distributes them across simulated storage nodes. Users can later reconstruct, preview, or download their original files using the generated encryption key.
 
 <img width="1916" height="910" alt="image" src="https://github.com/user-attachments/assets/4aee5922-fecf-4760-9619-21825d6e9c3a" />
@@ -31,7 +33,7 @@ DeSecShare is a secure file-sharing application that encrypts uploaded files usi
 **1. Clone the repository**
 
 ```bash
-git clone https://github.com/Sakthidevi123/DeSecShare.git
+git clone https://github.com/sakthidevi1304/DeSecShare.git
 cd DeSecShare
 ```
 
@@ -62,4 +64,4 @@ Save the generated encryption key safely. It cannot be recovered if lost. This i
 
 ---
 
-**GitHub:** https://github.com/Sakthidevi123/DeSecShare
+**GitHub:** https://github.com/sakthidevi1304/DeSecShare
